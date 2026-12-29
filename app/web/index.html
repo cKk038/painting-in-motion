@@ -1,0 +1,574 @@
+<!doctype html><meta charset="utf-8" /><title>人在画中游 · 清明上河图</title>
+<style>
+  body {
+    margin: 0;
+    background: #0b0a08;
+    color: #d9cdb2;
+    font:
+      15px "Noto Serif CJK SC",
+      "Noto Serif SC",
+      serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  #stage {
+    position: fixed;
+    inset: 0;
+  }
+  #view {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  #cover {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    transition: opacity 0.45s;
+  }
+  #gear {
+    z-index: 50;
+  }
+  #roll {
+    position: absolute;
+    inset: 29% 23%;
+    border-block: 1.6vh solid #dbc49a;
+    box-shadow:
+      0 0 0 110vmax #211912,
+      inset 0 0 28px #50310c55;
+    transition: inset 0.65s ease;
+  }
+  #roll:before,
+  #roll:after {
+    content: "";
+    position: absolute;
+    top: -8%;
+    height: 116%;
+    width: clamp(16px, 2vw, 38px);
+    background: linear-gradient(
+      90deg,
+      #241308,
+      #92603a 33%,
+      #593015 67%,
+      #201107
+    );
+    border-block: 1vh solid #c69c60;
+    border-radius: 4px;
+    box-shadow: 0 4px 9px #170b0099;
+    box-sizing: border-box;
+  }
+  #roll:before {
+    left: -1vw;
+  }
+  #roll:after {
+    right: -1vw;
+  }
+  #coverHead,
+  #coverFoot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    text-align: center;
+  }
+  #coverHead {
+    bottom: 75%;
+    transition: opacity 0.6s;
+  }
+  #coverHead h1 {
+    font: normal clamp(32px, 6.5vh, 90px) serif;
+    letter-spacing: 0.24em;
+    margin: 0 0 1.5vh;
+    color: #f3dfb8;
+  }
+  #coverHead span {
+    letter-spacing: 0.48em;
+    color: #ceb38a;
+  }
+  #coverFoot {
+    top: 75%;
+    transition: top 0.65s ease;
+  }
+  #generate {
+    background: #883625;
+    color: #fff3d5;
+    border: 1px solid #ce9b68;
+    font-size: clamp(17px, 2.6vh, 30px);
+    letter-spacing: 0.25em;
+    padding: 0.55em 2em;
+  }
+  #generate:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  #styleNote {
+    margin: 1vh 0 0;
+    color: #ead7b8;
+    font-size: clamp(14px, 2vh, 24px);
+  }
+  #coverFoot small {
+    margin-top: 0.8vh;
+    color: #bba783;
+  }
+  #cover.unroll #roll {
+    inset: 3% 3% 10%;
+    transition: inset 10s cubic-bezier(0.25, 0.52, 0.38, 0.98);
+  }
+  #cover.unroll #coverHead {
+    opacity: 0;
+  }
+  #cover.unroll #generate,
+  #cover.unroll small {
+    display: none;
+  }
+  #cover.unroll #coverFoot {
+    top: 92%;
+    transition: top 10s cubic-bezier(0.25, 0.52, 0.38, 0.98);
+  }
+  #cover.finish #roll {
+    inset: -4%;
+    transition: inset 0.78s ease-out;
+  }
+  #cover.finish {
+    opacity: 0;
+    pointer-events: none;
+    transition-delay: 0.31s;
+  }
+  #cover.finish #coverFoot {
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  #cover:not([hidden]) ~ #entry,
+  #cover:not([hidden]) ~ #hint {
+    visibility: hidden;
+  }
+  #drawer {
+    z-index: 70;
+  }
+  #hint {
+    position: fixed;
+    bottom: 14px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 12px;
+    color: #5a4c34;
+    letter-spacing: 3px;
+    pointer-events: none;
+  }
+  #gear {
+    position: fixed;
+    top: 14px;
+    right: 16px;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: rgba(40, 32, 20, 0.35);
+    color: #a89868;
+    border: 1px solid rgba(90, 76, 52, 0.4);
+    font-size: 18px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.5;
+    transition: opacity 0.2s;
+  }
+  #gear:hover {
+    opacity: 1;
+  }
+  #drawer {
+    position: fixed;
+    top: 60px;
+    right: 16px;
+    width: 300px;
+    max-height: 82vh;
+    overflow: auto;
+    background: rgba(20, 16, 10, 0.96);
+    border: 1px solid #3a3120;
+    border-radius: 8px;
+    padding: 14px 16px;
+    display: none;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+  }
+  #drawer h3 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    color: #c8b48a;
+    letter-spacing: 2px;
+  }
+  button,
+  select {
+    font:
+      13px "Noto Serif SC",
+      serif;
+    padding: 6px 10px;
+    margin: 3px;
+    border: 1px solid #4a4028;
+    border-radius: 4px;
+    background: #2a2418;
+    color: #d9cdb2;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #3a3120;
+  }
+  button.primary {
+    background: #4a3c1a;
+  }
+  #keys button {
+    min-width: 96px;
+    touch-action: none;
+  }
+  label {
+    font-size: 13px;
+    color: #a89868;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  #status {
+    white-space: pre-wrap;
+    line-height: 1.7;
+    font-size: 12px;
+    color: #c8b48a;
+    background: #171410;
+    border-radius: 6px;
+    padding: 10px;
+    margin-top: 8px;
+    display: none;
+  }
+  #camera {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    width: 300px;
+    max-width: 32vw;
+    border-radius: 8px;
+    border: 1px solid rgba(120, 100, 64, 0.55);
+    display: none;
+    box-shadow: 0 10px 36px rgba(0, 0, 0, 0.65);
+    z-index: 60;
+  }
+  small {
+    color: #8a7650;
+    font-size: 12px;
+    display: block;
+    margin-top: 8px;
+    line-height: 1.6;
+  }
+</style>
+<div id="stage"><img id="view" /></div>
+<img id="camera" style="display: none" />
+<div id="cover">
+  <div id="roll"></div>
+  <div id="coverHead">
+    <h1>人在画中游</h1>
+    <span>清明上河图</span>
+  </div>
+  <div id="coverFoot">
+    <button id="generate" disabled>展开画卷</button>
+    <p id="styleNote" role="status">请正对镜头，全身入镜，双脚分开，双臂略张</p>
+    <small>点击后将上传一张本人入场抠图，用于生成古画人物</small>
+  </div>
+</div>
+<div id="hint">踏 步 前 行 · 挥 手 落 花 · 空 格 留 影</div>
+<div
+  id="entry"
+  style="
+    position: fixed;
+    top: 6%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #24190dde;
+    color: #ffecc2;
+    padding: 10px 20px;
+    border-radius: 8px;
+    display: none;
+  "
+></div>
+<div id="gear" onclick="toggleDrawer()">⋯</div>
+<div id="drawer">
+  <h3>展 陈 设 置</h3>
+  <select id="mode">
+    <option value="camera">摄像头踏步</option>
+    <option value="keyboard">键盘测试</option>
+  </select>
+  <button class="primary" onclick="send({reset:true})">回到起点</button>
+  <button onclick="snap(this)">拍照留念</button>
+  <button onclick="full()">全屏</button><br />
+  <button onclick="mode.value='camera';send({retake:true})">
+    换人 / 重新采集
+  </button>
+  <button id="original" hidden onclick="send({original:true})">
+    直接使用真人
+  </button>
+  <label
+    ><input
+      type="checkbox"
+      id="fit"
+      onchange="view.style.objectFit=this.checked?'contain':'cover'"
+    />完整显示画轴</label
+  ><br />
+  <button onclick="zoom(-120)">拉近</button
+  ><button onclick="zoom(120)">拉远</button>
+  <label
+    ><input type="checkbox" id="showdiag" onchange="diag()" />诊断信息</label
+  >
+  <label
+    ><input type="checkbox" id="showcam" onchange="cambox()" />摄像头预览</label
+  ><br />
+  <label><input type="checkbox" id="debug" />道路标注</label>
+  <label><input type="checkbox" id="invert" />反转方向</label>
+  <label><input type="checkbox" id="occlusion" checked />画中人遮挡</label
+  ><br />
+  <span id="keys"
+    ><button data-dir="-1">← 向左</button
+    ><button data-dir="1">向右 →</button></span
+  >
+  <div id="status"></div>
+  <small
+    >先正面站定，双臂略张，采集后侧身踏步。停下也可挥手，举过头顶撒花瓣。离镜 3
+    秒后重新采集。F 全屏，空格拍照。</small
+  >
+</div>
+<script>
+  const token = "__TOKEN__";
+  let held = 0,
+    zoomValue = 960;
+  const mode = document.querySelector("#mode"),
+    view = document.querySelector("#view"),
+    cam = document.querySelector("#camera");
+  const drawer = document.querySelector("#drawer"),
+    statusEl = document.querySelector("#status");
+  function toggleDrawer() {
+    drawer.style.display = drawer.style.display === "block" ? "none" : "block";
+  }
+  function diag() {
+    statusEl.style.display = document.querySelector("#showdiag").checked
+      ? "block"
+      : "none";
+  }
+  function cambox() {
+    cam.style.display = document.querySelector("#showcam").checked
+      ? "block"
+      : "none";
+  }
+  async function send(extra = {}) {
+    try {
+      await fetch("/control", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Control-Token": token,
+        },
+        body: JSON.stringify({
+          mode: mode.value,
+          direction: held,
+          debug: document.querySelector("#debug").checked,
+          invert: document.querySelector("#invert").checked,
+          occlusion: document.querySelector("#occlusion").checked,
+          zoom: zoomValue,
+          ...extra,
+        }),
+      });
+    } catch (e) {}
+  }
+  function stop() {
+    held = 0;
+    send();
+  }
+  async function snap(btn) {
+    if (!cover.hidden) return;
+    await send({ capture: true });
+    const old = btn.textContent;
+    btn.textContent = "已留影 ✓";
+    setTimeout(() => (btn.textContent = old), 1500);
+    setTimeout(async () => {
+      try {
+        const s = await (await fetch("/photos")).json();
+        const last = s.photos[s.photos.length - 1];
+        if (last) {
+          const a = document.createElement("a");
+          a.href = "/photos/" + last;
+          a.download = last;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+      } catch (e) {}
+    }, 1200);
+  }
+  function zoom(delta) {
+    zoomValue = Math.max(600, Math.min(1600, zoomValue + delta));
+    send();
+  }
+  function full() {
+    drawer.style.display = "none";
+    document.documentElement.requestFullscreen?.();
+  }
+  document.querySelectorAll("[data-dir]").forEach((b) => {
+    b.onpointerdown = (e) => {
+      mode.value = "keyboard";
+      held = Number(b.dataset.dir);
+      b.setPointerCapture(e.pointerId);
+      send();
+    };
+    b.onpointerup = stop;
+    b.onpointercancel = stop;
+    b.onlostpointercapture = stop;
+  });
+  window.onkeydown = (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      mode.value = "keyboard";
+      held = e.key === "ArrowLeft" ? -1 : 1;
+      send();
+    } else if (e.key === "f" || e.key === "F") {
+      full();
+    } else if (e.key === " ") {
+      e.preventDefault();
+      snap(
+        document.querySelector("#drawer button:nth-of-type(2)") || {
+          textContent: "",
+        },
+      );
+    } else if (e.key === "Escape") {
+      drawer.style.display = "none";
+    }
+  };
+  window.onkeyup = (e) => {
+    if (["ArrowLeft", "ArrowRight"].includes(e.key)) stop();
+  };
+  window.onblur = stop;
+  document.onvisibilitychange = () => {
+    if (document.hidden) stop();
+  };
+  mode.onchange = stop;
+  document.querySelectorAll("input").forEach((x) => {
+    if (!["showdiag", "showcam", "fit"].includes(x.id))
+      x.onchange = () => send();
+  });
+  setInterval(() => {
+    if (!document.hidden) send();
+  }, 150);
+  const cover = document.querySelector("#cover"),
+    gen = document.querySelector("#generate"),
+    note = document.querySelector("#styleNote");
+  let framePending = false,
+    camPending = false,
+    phase = "idle",
+    started = 0,
+    finishTimer,
+    firstFrame = false;
+  function begin() {
+    if (phase === "opening") return;
+    clearTimeout(finishTimer);
+    phase = "opening";
+    started = performance.now();
+    cover.hidden = false;
+    cover.className = "unroll";
+    note.textContent = "正在为你绘制古画人物，请保持入镜";
+  }
+  gen.onclick = () => {
+    if (!gen.dataset.subject || gen.disabled) return;
+    gen.disabled = true;
+    begin();
+    send({ stylize: gen.dataset.subject });
+  };
+  function updateCover(s) {
+    const enabled = !!s.scroll && mode.value === "camera";
+    document.querySelector("#original").hidden =
+      !enabled || s.scroll === "original";
+    if (!enabled || s.scroll === "original") {
+      clearTimeout(finishTimer);
+      phase = "live";
+      cover.hidden = true;
+      return;
+    }
+    if (s.scroll === "ready") {
+      if (phase === "live" || phase === "finish" || phase === "first") return;
+      phase = "first";
+      return;
+    }
+    if (s.scroll === "pending") {
+      begin();
+      note.textContent = s.error || "正在为你绘制古画人物，请保持入镜";
+      return;
+    }
+    if (
+      phase === "opening" &&
+      performance.now() - started < 900 &&
+      s.scroll === "idle"
+    )
+      return;
+    clearTimeout(finishTimer);
+    phase = "idle";
+    cover.hidden = false;
+    cover.className = "";
+    gen.dataset.subject = s.subject || "";
+    gen.disabled = !s.subject;
+    gen.textContent = s.scroll === "failed" ? "重新开卷" : "展开画卷";
+    note.textContent =
+      s.error ||
+      s.entry ||
+      (s.scroll === "failed"
+        ? s.style
+        : s.subject
+          ? "已准备好，点击展开画卷"
+          : "请保持全身入镜");
+  }
+  view.onload = () => {
+    framePending = false;
+    if (firstFrame && phase === "first") {
+      phase = "finish";
+      cover.className = "unroll finish";
+      finishTimer = setTimeout(() => {
+        cover.hidden = true;
+        phase = "live";
+      }, 800);
+    }
+  };
+  view.onerror = () => (framePending = false);
+  cam.onload = cam.onerror = () => (camPending = false);
+  setInterval(() => {
+    if (document.hidden || framePending) return;
+    framePending = true;
+    firstFrame = phase === "first";
+    view.src = "/frame.jpg?t=" + Date.now();
+  }, 70);
+  let statusPending = false,
+    lastStatus = 0;
+  setInterval(async () => {
+    if (
+      document.hidden ||
+      statusPending ||
+      performance.now() - lastStatus < (phase === "opening" ? 100 : 380)
+    )
+      return;
+    lastStatus = performance.now();
+    statusPending = true;
+    if (cam.style.display !== "none" && !camPending) {
+      camPending = true;
+      cam.src = "/camera.jpg?t=" + Date.now();
+    }
+    try {
+      let s = await (await fetch("/status")).json();
+      statusEl.textContent = s.text;
+      if (s.demo) mode.value = "keyboard";
+      const badge = document.querySelector("#entry");
+      badge.textContent = s.entry || "";
+      badge.style.display =
+        s.entry && mode.value === "camera" ? "block" : "none";
+      updateCover(s);
+    } catch (e) {
+      note.textContent = "与画卷服务连接中断，正在重连…";
+    } finally {
+      statusPending = false;
+    }
+  }, 100);
+</script>

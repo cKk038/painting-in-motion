@@ -1,0 +1,15 @@
+[Unit]
+Description=Painting camera and interactive renderer
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/painting-in-motion
+EnvironmentFile=-%h/painting-in-motion/config/painting.env
+ExecStart=/usr/bin/python3 -B -u app/run.py --port 8767 $STYLE_ARGS
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,245 @@
+<!doctype html><meta charset="utf-8" /><title>画卷道路确认</title>
+<style>
+  body {
+    font: 16px sans-serif;
+    background: #20242b;
+    color: #eee;
+    margin: 18px;
+  }
+  button,
+  select {
+    font: inherit;
+    margin: 4px;
+    padding: 8px;
+  }
+  canvas {
+    width: 100%;
+    height: auto;
+    cursor: crosshair;
+    background: #333;
+  }
+  #status {
+    white-space: pre-wrap;
+    color: #ffd780;
+  }
+  p {
+    line-height: 1.7;
+  }
+</style>
+<h2>画卷道路确认 · 当前街区</h2>
+<p>
+  先圈道路，再补充禁止区域；参考身高依次点画中站立人物的头顶和脚底，最后点一个空旷的出生点。可按
+  Ctrl＋鼠标滚轮放大网页。所有坐标按原图保存。
+</p>
+<select id="mode">
+  <option value="road">① 圈道路（可多块）</option>
+  <option value="exclude">② 圈禁止区域</option>
+  <option value="remove">③ 移除误检障碍框</option>
+  <option value="height">④ 参考人物：头顶→脚底</option>
+  <option value="spawn">⑤ 设置出生点</option>
+</select>
+<button id="close">完成当前多边形</button
+><button id="cancel">取消当前绘制</button><button id="undo">撤销上一步</button
+><button id="save">检查并保存</button>
+<p>
+  道路用绿色；禁止区域和障碍框用红色。单击添加顶点，至少三个点后点“完成当前多边形”。不要把屋顶、城墙立面或水面圈进去。多块道路可以重叠。
+</p>
+<div id="status">正在加载…</div>
+<canvas id="c"></canvas>
+<script>
+  const c = document.querySelector("#c"),
+    g = c.getContext("2d"),
+    mode = document.querySelector("#mode"),
+    status = document.querySelector("#status");
+  let img = new Image(),
+    data,
+    poly = [],
+    head = null,
+    history = [];
+  let state = {
+    roads: [],
+    exclusions: [],
+    removed: [],
+    scale_samples: [],
+    spawn: null,
+  };
+  function remember() {
+    history.push(JSON.stringify(state));
+    if (history.length > 100) history.shift();
+  }
+  function polygon(points, color) {
+    if (!points.length) return;
+    g.beginPath();
+    points.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p)));
+    g.closePath();
+    g.fillStyle = color;
+    g.fill();
+    g.strokeStyle = color;
+    g.stroke();
+  }
+  function draw() {
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0);
+    g.lineWidth = 2;
+    state.roads.forEach((p) => polygon(p, "rgba(20,240,50,.3)"));
+    state.exclusions.forEach((p) => polygon(p, "rgba(255,20,20,.4)"));
+    data.boxes.forEach((b, i) => {
+      if (state.removed.includes(i)) return;
+      g.strokeStyle = "#ff5555";
+      g.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+    });
+    state.scale_samples.forEach((p) => {
+      g.strokeStyle = "#00ffff";
+      g.beginPath();
+      g.moveTo(p[0], p[1] - p[2]);
+      g.lineTo(p[0], p[1]);
+      g.stroke();
+      g.font = "16px sans-serif";
+      g.fillStyle = "#00ffff";
+      g.fillText(Math.round(p[2]) + "px", p[0] + 5, p[1]);
+    });
+    if (state.spawn) {
+      let [x, y] = state.spawn;
+      g.strokeStyle = "#fff";
+      g.beginPath();
+      g.arc(x, y, 8, 0, 7);
+      g.moveTo(x - 12, y);
+      g.lineTo(x + 12, y);
+      g.stroke();
+    }
+    if (poly.length) {
+      g.strokeStyle = "#ffff00";
+      g.beginPath();
+      poly.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p)));
+      g.stroke();
+      poly.forEach((p) => {
+        g.fillStyle = "#ffff00";
+        g.fillRect(p[0] - 3, p[1] - 3, 6, 6);
+      });
+    }
+    if (head) {
+      g.fillStyle = "#00ffff";
+      g.fillRect(head[0] - 4, head[1] - 4, 8, 8);
+    }
+  }
+  function report(t) {
+    status.textContent = t;
+  }
+  c.onclick = (e) => {
+    let r = c.getBoundingClientRect(),
+      p = [
+        ((e.clientX - r.left) * c.width) / r.width,
+        ((e.clientY - r.top) * c.height) / r.height,
+      ];
+    if (mode.value === "road" || mode.value === "exclude") {
+      poly.push(p);
+      report("当前多边形 " + poly.length + " 个顶点；画完请点击完成。");
+    } else if (mode.value === "height") {
+      if (!head) {
+        head = p;
+        report("已标头顶，请点击同一人物的脚底。");
+      } else {
+        if (p[1] - head[1] < 5) {
+          report("脚底必须在头顶下方至少5像素。");
+          return;
+        }
+        remember();
+        state.scale_samples.push([p[0], p[1], p[1] - head[1]]);
+        head = null;
+        report("已添加参考身高。可在不同远近位置继续标记。");
+      }
+    } else if (mode.value === "spawn") {
+      remember();
+      state.spawn = p;
+      report("已设置出生点；保存时检查是否在道路上且不覆盖障碍。");
+    } else {
+      let hits = data.boxes
+        .map((b, i) => ({ b, i }))
+        .filter(
+          (o) =>
+            !state.removed.includes(o.i) &&
+            p[0] >= o.b[0] &&
+            p[0] <= o.b[2] &&
+            p[1] >= o.b[1] &&
+            p[1] <= o.b[3],
+        );
+      hits.sort(
+        (a, b) =>
+          (a.b[2] - a.b[0]) * (a.b[3] - a.b[1]) -
+          (b.b[2] - b.b[0]) * (b.b[3] - b.b[1]),
+      );
+      if (hits.length) {
+        remember();
+        state.removed.push(hits[0].i);
+        report("已移除一个误检框；可撤销。");
+      }
+    }
+    draw();
+  };
+  document.querySelector("#close").onclick = () => {
+    if (!["road", "exclude"].includes(mode.value) || poly.length < 3) {
+      report("请选择圈道路或禁止区域，并添加至少三个顶点。");
+      return;
+    }
+    remember();
+    state[mode.value === "road" ? "roads" : "exclusions"].push(poly);
+    poly = [];
+    draw();
+    report("多边形已完成。");
+  };
+  document.querySelector("#cancel").onclick = () => {
+    poly = [];
+    head = null;
+    draw();
+  };
+  document.querySelector("#undo").onclick = () => {
+    if (poly.length) poly.pop();
+    else if (head) head = null;
+    else if (history.length) state = JSON.parse(history.pop());
+    draw();
+  };
+  mode.onchange = () => {
+    poly = [];
+    head = null;
+    draw();
+  };
+  document.querySelector("#save").onclick = async () => {
+    if (poly.length || head) {
+      report("请先完成或取消当前绘制。");
+      return;
+    }
+    try {
+      let r = await fetch("/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state),
+      });
+      let j = await r.json();
+      report(
+        j.ok
+          ? "保存成功：" + j.path + "\n这是当前街区地图；尚未接入实时走动。"
+          : j.error,
+      );
+    } catch (e) {
+      report(String(e));
+    }
+  };
+  fetch("/data")
+    .then((r) => r.json())
+    .then((d) => {
+      data = d;
+      if (d.saved) state = d.saved;
+      c.width = d.width;
+      c.height = d.height;
+      img.onload = () => {
+        draw();
+        report(
+          d.saved
+            ? "已恢复上次保存的标注。"
+            : "请先圈出希望人物活动的道路范围。",
+        );
+      };
+      img.src = "/scene.jpg";
+    })
+    .catch((e) => report(String(e)));
+</script>

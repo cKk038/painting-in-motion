@@ -1,0 +1,16 @@
+[Unit]
+Description=Painting fullscreen WebKit display
+PartOf=graphical-session.target painting.service
+Wants=painting.service
+After=painting.service
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/painting-in-motion
+ExecStart=/usr/bin/python3 -B -u deploy/screen.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target
